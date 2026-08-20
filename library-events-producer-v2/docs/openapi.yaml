@@ -1,0 +1,218 @@
+openapi: 3.0.3
+info:
+  title: Library Events Producer API
+  version: 1.0.0
+  description: |
+    REST API for publishing library events to Kafka.
+    Supports creating ADD events and updating UPDATE events.
+servers:
+  - url: http://localhost:8080
+    description: Local development
+paths:
+  /v1/libraryevent:
+    post:
+      tags: [Library Events]
+      operationId: createLibraryEvent
+      summary: Create a new library event
+      description: Accepts only `eventType: ADD`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LibraryEventCreateRequest'
+            examples:
+              addEvent:
+                summary: Valid ADD event
+                value:
+                  eventType: ADD
+                  book:
+                    bookId: 123
+                    bookName: Kafka Using Spring Boot
+                    bookAuthor: Dilip
+      responses:
+        '201':
+          description: Event published successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LibraryEvent'
+        '400':
+          description: Validation or business-rule violation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                invalidEventType:
+                  summary: Event type not ADD
+                  value:
+                    errors:
+                      - only ADD event type is supported
+                beanValidation:
+                  summary: Validation errors
+                  value:
+                    errors:
+                      - bookAuthor is required
+                      - bookId is required
+                      - bookName is required
+                malformedBody:
+                  summary: Malformed or enum parse error
+                  value:
+                    errors:
+                      - Invalid request body: Cannot deserialize value of type ...
+        '500':
+          description: Kafka publish failure or unexpected server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                publishFailure:
+                  value:
+                    errors:
+                      - Failed to publish library event to Kafka
+                unexpected:
+                  value:
+                    errors:
+                      - An unexpected error occurred. Please try again later.
+
+    put:
+      tags: [Library Events]
+      operationId: updateLibraryEvent
+      summary: Update an existing library event
+      description: Requires `libraryEventId` and accepts only `eventType: UPDATE`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LibraryEventUpdateRequest'
+            examples:
+              updateEvent:
+                summary: Valid UPDATE event
+                value:
+                  libraryEventId: 999
+                  eventType: UPDATE
+                  book:
+                    bookId: 777
+                    bookName: Distributed Systems Patterns
+                    bookAuthor: Alex Smith
+      responses:
+        '200':
+          description: Event published successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LibraryEvent'
+        '400':
+          description: Validation or business-rule violation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                missingId:
+                  summary: Missing libraryEventId
+                  value:
+                    errors:
+                      - libraryEventId is required for UPDATE
+                invalidEventType:
+                  summary: Event type not UPDATE
+                  value:
+                    errors:
+                      - only UPDATE event type is supported
+                beanValidation:
+                  summary: Validation errors
+                  value:
+                    errors:
+                      - bookAuthor is required
+                      - bookId is required
+                      - bookName is required
+        '500':
+          description: Kafka publish failure or unexpected server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                publishFailure:
+                  value:
+                    errors:
+                      - Failed to publish library event to Kafka
+                unexpected:
+                  value:
+                    errors:
+                      - An unexpected error occurred. Please try again later.
+
+components:
+  schemas:
+    LibraryEventType:
+      type: string
+      enum: [ADD, UPDATE]
+
+    Book:
+      type: object
+      additionalProperties: false
+      required: [bookId, bookName, bookAuthor]
+      properties:
+        bookId:
+          type: integer
+          format: int64
+        bookName:
+          type: string
+          minLength: 1
+        bookAuthor:
+          type: string
+          minLength: 1
+
+    LibraryEvent:
+      type: object
+      additionalProperties: false
+      required: [eventType, book]
+      properties:
+        libraryEventId:
+          type: integer
+          format: int64
+          nullable: true
+        eventType:
+          $ref: '#/components/schemas/LibraryEventType'
+        book:
+          $ref: '#/components/schemas/Book'
+
+    LibraryEventCreateRequest:
+      allOf:
+        - $ref: '#/components/schemas/LibraryEvent'
+        - type: object
+          required: [eventType, book]
+          properties:
+            eventType:
+              type: string
+              enum: [ADD]
+            libraryEventId:
+              nullable: true
+
+    LibraryEventUpdateRequest:
+      allOf:
+        - $ref: '#/components/schemas/LibraryEvent'
+        - type: object
+          required: [libraryEventId, eventType, book]
+          properties:
+            libraryEventId:
+              type: integer
+              format: int64
+              nullable: false
+            eventType:
+              type: string
+              enum: [UPDATE]
+
+    ErrorResponse:
+      type: object
+      additionalProperties: false
+      required: [errors]
+      properties:
+        errors:
+          type: array
+          items:
+            type: string
+
